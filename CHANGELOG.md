@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.2 - Customer list on phones
+
+- The customer box shows your saved names as tappable buttons (the browser drop-down did not work on some phones).
+
+## 0.2.1 - Number fields
+
+- Number fields in the price calculator only accept numbers now, and the phone shows a number keypad.
+- Printing time is hours + minutes boxes (no ":" to type). Old saved quotes still open.
+- Fixed the printing time boxes overlapping the next field on narrow screens.
+
 ## 0.2.0 - Price calculator
 
 - New **Price** tab (same as in the Home Assistant version 1.1.0): what a print costs and what to ask for it. Filament

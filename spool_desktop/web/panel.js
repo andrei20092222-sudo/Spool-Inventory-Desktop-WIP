@@ -148,10 +148,11 @@ tfoot td { font-weight:600; background:var(--secondary-background-color); }
 .dlg header { padding:16px 20px 8px; font-size:18px; font-weight:500; }
 .dlg .body { padding:8px 20px; overflow:auto; display:grid; gap:12px; }
 .dlg footer { padding:12px 20px 16px; display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; }
-.field { display:grid; gap:4px; } .field > label, .field > .lab { font-size:12px; color:var(--secondary-text-color); }
+.field { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; } .field > label, .field > .lab { font-size:12px; color:var(--secondary-text-color); }
 .two { display:grid; grid-template-columns:1fr 1fr; gap:12px; } .row2 { display:flex; gap:8px; align-items:center; }
-.row2 > :first-child { flex:1; }
+.row2 > :first-child { flex:1; } .row2 > input[type=number] { flex:1 1 0; min-width:0; width:auto; }
 .swatches { display:flex; flex-wrap:wrap; gap:6px; } .swatches button { padding:0; width:26px; height:26px; border-radius:50%; }
+.cust { display:grid; gap:4px; min-width:0; } .sugg { display:flex; flex-wrap:wrap; gap:6px; } .sugg button { border:1px solid var(--divider-color); border-radius:16px; padding:6px 12px; background:var(--card-background-color); color:var(--primary-text-color); font:inherit; cursor:pointer; }
 .fil { display:grid; grid-template-columns:2fr 1fr 1fr auto; gap:12px; align-items:end; } .fil > * { min-width:0; } .two > * { min-width:0; }
 @media (max-width:600px) { .fil { grid-template-columns:1fr 1fr auto; } .fil > :first-child { grid-column:1 / -1; } }
 .hint { font-size:12px; color:var(--secondary-text-color); }
@@ -1056,18 +1057,15 @@ class SpoolInventoryPanel extends HTMLElement {
     const first = this.s.pricing.machines[0];
     return { quote_id: null, customer: "", description: "", status: "draft", machine_id: first ? first.id : "",
       filaments: [{ spool_id: "", name: "", grams: "", price_per_kg: "" }],
-      hours: "", prep_min: "", post_min: "", consumables: "", extra: "", design: "", quoted: "", shipping: "" };
+      hours: "", hmin: "", prep_min: "", post_min: "", consumables: "", extra: "", design: "", quoted: "", shipping: "" };
   }
 
-  /** "8:31" or "8.5" -> hours as a number. */
-  _hours(text) {
-    const m = /^\s*(\d+):(\d{1,2})\s*$/.exec(String(text));
-    return m ? parseInt(m[1], 10) + parseInt(m[2], 10) / 60 : num(text) || 0;
-  }
+  /** Printing time from the hours and minutes boxes, as hours. */
+  _hours() { const q = this.s.quote; return (num(q.hours) || 0) + (num(q.hmin) || 0) / 60; }
 
   _quoteJob() {
     const q = this.s.quote;
-    return { machine_id: q.machine_id || "", hours: this._hours(q.hours),
+    return { machine_id: q.machine_id || "", hours: this._hours(),
       filaments: q.filaments.map((f) => ({ spool_id: f.spool_id || "", name: f.name || "", grams: num(f.grams) || 0, price_per_kg: num(f.price_per_kg) || 0 })),
       ...Object.fromEntries(["prep_min", "post_min", "consumables", "extra", "design", "quoted", "shipping"].map((k) => [k, num(q[k]) || 0])) };
   }
@@ -1078,7 +1076,7 @@ class SpoolInventoryPanel extends HTMLElement {
     const adm = this.admin;
     const P = this.s.pricing;
     const cur = (this.s.settings && this.s.settings.currency) || "";
-    const bind = (key, props = {}) => h("input", { type: "text", inputmode: "decimal", value: q[key], "data-q": key, ...props,
+    const bind = (key, props = {}) => h("input", { type: "number", min: "0", step: "any", inputmode: "decimal", value: q[key], "data-q": key, ...props,
       onInput: (e) => { q[key] = e.target.value; this._priceCalc(); } });
     const text = (key, label, ph) => this.field(label, h("input", { type: "text", maxlength: key === "customer" ? "80" : "200", value: q[key], placeholder: ph || "", "data-q": key,
       onInput: (e) => { q[key] = e.target.value; } }));
@@ -1100,8 +1098,8 @@ class SpoolInventoryPanel extends HTMLElement {
           `${p.name}${p.price ? ` · ${fmtNum(perKg(p))}/kg` : ""}`)));
       return h("div", { class: "fil", "data-fil": i },
         this.field(`Filament ${i + 1}`, sel),
-        this.field("Weight (g)", h("input", { type: "text", inputmode: "decimal", value: f.grams, "data-fil-grams": i, onInput: (e) => { f.grams = e.target.value; this._priceCalc(); } })),
-        this.field(`Price per kg (${cur})`, h("input", { type: "text", inputmode: "decimal", value: f.price_per_kg, "data-fil-price": i, onInput: (e) => { f.price_per_kg = e.target.value; this._priceCalc(); } })),
+        this.field("Weight (g)", h("input", { type: "number", min: "0", step: "any", inputmode: "decimal", value: f.grams, "data-fil-grams": i, onInput: (e) => { f.grams = e.target.value; this._priceCalc(); } })),
+        this.field(`Price per kg (${cur})`, h("input", { type: "number", min: "0", step: "any", inputmode: "decimal", value: f.price_per_kg, "data-fil-price": i, onInput: (e) => { f.price_per_kg = e.target.value; this._priceCalc(); } })),
         q.filaments.length > 1 ? h("button", { class: "bare danger", title: "Remove this filament", "aria-label": `Remove filament ${i + 1}`, onClick: () => { q.filaments.splice(i, 1); this._main(); this._priceCalc(); } }, icon("delete-outline")) : h("span"));
     });
 
@@ -1109,17 +1107,35 @@ class SpoolInventoryPanel extends HTMLElement {
     this._priceBox = result;
     this._drawResult(result);
 
+    // Customer box with its own suggestion list. <datalist> does not work in the phone app's browser.
+    const names = P.customers || [];
+    const custList = h("div", { class: "sugg", "data-customer-list": "", hidden: true });
+    const showSugg = () => {
+      const f = (q.customer || "").trim().toLowerCase();
+      const m = names.filter((c) => c.toLowerCase().includes(f) && c.toLowerCase() !== f).slice(0, 8);
+      custList.replaceChildren(...m.map((c) => h("button", { type: "button", "data-customer-option": c,
+        // pointerdown so the choice lands before the box loses focus on a phone
+        onPointerdown: (e) => { e.preventDefault(); q.customer = c; custInput.value = c; custList.hidden = true; } }, c)));
+      custList.hidden = !m.length;
+    };
+    const custInput = h("input", { type: "text", maxlength: "80", value: q.customer, placeholder: names.length ? "tap to pick or type a name" : "type a name", autocomplete: "off", "data-q": "customer",
+      onInput: (e) => { q.customer = e.target.value; showSugg(); }, onFocus: showSugg, onBlur: () => setTimeout(() => { custList.hidden = true; }, 150) });
+
     const form = h("div", { class: "panel", style: { padding: "12px 16px", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: "12px", alignContent: "start" } },
       h("div", { class: "two" },
-        this.field("Customer", h("div", { class: "row2" },
-          h("input", { type: "text", maxlength: "80", value: q.customer, placeholder: "pick or type a name", list: "customer-list", autocomplete: "off", "data-q": "customer", onInput: (e) => { q.customer = e.target.value; } }),
-          h("datalist", { id: "customer-list" }, (P.customers || []).map((c) => h("option", { value: c }))),
-          adm ? h("button", { "data-customers": "", title: "Edit the customer list", onClick: () => this.customersDialog() }, "List…") : null)),
+        this.field("Customer", h("div", { class: "cust" },
+          h("div", { class: "row2" }, custInput,
+            adm ? h("button", { "data-customers": "", title: "Edit the customer list", onClick: () => this.customersDialog() }, "List…") : null),
+          custList)),
         text("description", "What is it?", "e.g. Moss pole")),
       this.field("Machine", h("div", { class: "row2", style: { flexWrap: "wrap" } }, machine, adm ? h("button", { "data-machines": "", onClick: () => this.machinesDialog() }, "Machines…") : null)),
       filRows,
       q.filaments.length < 4 ? h("div", {}, h("button", { "data-add-fil": "", onClick: () => { q.filaments.push({ spool_id: "", name: "", grams: "", price_per_kg: "" }); this._main(); } }, icon("plus"), "Add filament")) : null,
-      h("div", { class: "two" }, num2("hours", "Printing time", "h or hh:mm", "e.g. 8:31"), num2("design", "Design (external)", cur)),
+      h("div", { class: "two" },
+        this.field("Printing time", h("div", { class: "row2" },
+          bind("hours", { step: "1", inputmode: "numeric", placeholder: "hours", "aria-label": "Printing time, hours" }), h("span", { class: "hint" }, "h"),
+          bind("hmin", { step: "1", inputmode: "numeric", placeholder: "min", "aria-label": "Printing time, minutes" }), h("span", { class: "hint" }, "min"))),
+        num2("design", "Design (external)", cur)),
       h("div", { class: "two" }, num2("prep_min", "Preparation", "min"), num2("post_min", "Post-processing", "min")),
       h("div", { class: "two" }, num2("consumables", "Consumables", cur), num2("extra", "Extra costs", cur)),
       h("div", { class: "hint" }, "Preparation is fixing the model, slicing, starting the print. Post-processing is removing the job and supports."));
@@ -1200,7 +1216,7 @@ class SpoolInventoryPanel extends HTMLElement {
     const s = (v) => (v ? String(v) : "");
     this.s.quote = { quote_id: x.id, customer: x.customer, description: x.description, status: x.status, machine_id: x.machine_id,
       filaments: x.filaments.length ? x.filaments.map((f) => ({ spool_id: f.spool_id, name: f.name, grams: s(f.grams), price_per_kg: s(f.price_per_kg) })) : [{ spool_id: "", name: "", grams: "", price_per_kg: "" }],
-      hours: x.hours ? `${Math.floor(Math.round(x.hours * 60) / 60)}:${String(Math.round(x.hours * 60) % 60).padStart(2, "0")}` : "", prep_min: s(x.prep_min), post_min: s(x.post_min), consumables: s(x.consumables), extra: s(x.extra), design: s(x.design), quoted: s(x.quoted), shipping: s(x.shipping) };
+      hours: x.hours ? String(Math.floor(Math.round(x.hours * 60) / 60)) : "", hmin: x.hours && Math.round(x.hours * 60) % 60 ? String(Math.round(x.hours * 60) % 60) : "", prep_min: s(x.prep_min), post_min: s(x.post_min), consumables: s(x.consumables), extra: s(x.extra), design: s(x.design), quoted: s(x.quoted), shipping: s(x.shipping) };
     this._main(); window.scrollTo?.(0, 0);
   }
 
@@ -1246,7 +1262,7 @@ class SpoolInventoryPanel extends HTMLElement {
   ratesDialog() {
     const st = this.s.pricing.settings;
     const cur = (this.s.settings && this.s.settings.currency) || "";
-    const inp = (key) => h("input", { type: "text", inputmode: "decimal", value: String(st[key]), "data-rate": key });
+    const inp = (key) => h("input", { type: "number", min: "0", step: "any", inputmode: "decimal", value: String(st[key]), "data-rate": key });
     const fields = { energy_cost: inp("energy_cost"), labor_rate: inp("labor_rate"), failure_pct: inp("failure_pct"), markup_pct: inp("markup_pct"), markup_small_pct: inp("markup_small_pct"), markup_large_pct: inp("markup_large_pct"), large_threshold: inp("large_threshold") };
     this._modal("Rates", [
       h("div", { class: "two" }, this.field(`Electricity (${cur} per kWh)`, fields.energy_cost), this.field(`Your time (${cur} per hour)`, fields.labor_rate)),
@@ -1280,7 +1296,7 @@ class SpoolInventoryPanel extends HTMLElement {
 
   machineDialog(m) {
     const cur = (this.s.settings && this.s.settings.currency) || "";
-    const inp = (v, attr, ph) => h("input", { type: "text", inputmode: "decimal", value: v === undefined ? "" : String(v), placeholder: ph || "", ...attr });
+    const inp = (v, attr, ph) => h("input", { type: "number", min: "0", step: "any", inputmode: "decimal", value: v === undefined ? "" : String(v), placeholder: ph || "", ...attr });
     const name = h("input", { type: "text", maxlength: "60", value: m ? m.name : "", placeholder: "e.g. Core One+", "data-machine-name": "" });
     const price = inp(m && m.price, { "data-machine-price": "" }), service = inp(m && m.service, { "data-machine-service": "" });
     const life = inp(m && m.life_hours, { "data-machine-life": "" }, "e.g. 10000"), kwh = inp(m && m.kwh_per_h, { "data-machine-kwh": "" }, "e.g. 0.24");
